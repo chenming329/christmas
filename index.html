@@ -148,14 +148,34 @@
   #ucPhotos { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
   #ucPhotos.single .photo-box { width: min(220px, 64vw); }
   .photo-box {
+    position: relative;
     width: min(145px, 37vw); aspect-ratio: 3/4; border-radius: 14px; overflow: hidden;
     background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16);
     display: flex; align-items: center; justify-content: center;
     font-size: 12.5px; color: rgba(255,255,255,.65); letter-spacing: 1px;
     opacity: 0; transform: translateY(12px) scale(.97);
     animation: photoIn .7s ease forwards;
+    cursor: pointer;
+    transition: transform .5s ease, opacity .5s ease, border-color .5s ease;
   }
-  .photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-box img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .5s ease, transform .6s ease; }
+  .photo-box .photo-secret {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 12px;
+    font-size: 13px; line-height: 1.7; letter-spacing: 1px;
+    color: rgba(255,244,220,.95);
+    text-align: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity .7s ease .15s;
+  }
+  .photo-box.dissolving {
+    border-color: rgba(255,220,140,.4);
+    box-shadow: 0 0 26px rgba(255,200,110,.18);
+  }
+  .photo-box.dissolving img { opacity: 0; transform: scale(1.06); }
+  .photo-box.revealed .photo-secret { opacity: 1; }
+  .photo-box.revealed img { opacity: 0; }
   @keyframes photoIn { to { opacity: 1; transform: none; } }
 
   .user-btn {
@@ -203,9 +223,9 @@
   .love-mask.show .love-card { transform: none; }
 
   .love-poem {
-    font-size: clamp(17px, 4.6vw, 22px);
-    line-height: 2.2;
-    letter-spacing: 4px;
+    font-size: clamp(15.5px, 4.1vw, 19px);
+    line-height: 2.1;
+    letter-spacing: 2px;
     color: rgba(255,244,220,.96);
     text-shadow: 0 0 18px rgba(255,210,130,.25);
   }
@@ -215,6 +235,27 @@
     letter-spacing: 3px;
     color: rgba(255,235,200,.55);
   }
+
+  #hintBtn {
+    position: fixed;
+    right: 16px;
+    bottom: max(18px, 3.5vh);
+    z-index: 17;
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,220,150,.36);
+    background: rgba(30,18,42,.62);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #ffe9b0;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 26px rgba(0,0,0,.4);
+    transition: transform .18s ease, background .2s;
+  }
+  #hintBtn:active { transform: scale(.92); }
 
   #hearts { position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
   #hearts span {
@@ -236,19 +277,17 @@
 <div id="bubbles"></div>
 <div id="starHint">✨ 点我</div>
 
-<!-- 生日输入 -->
 <div class="mask" id="pwdMask">
   <div class="card" id="pwdCard">
     <button class="close-x" id="pwdClose">×</button>
     <div class="card-title">🎂 输入你的生日</div>
-    <div class="card-sub">四位数字，如 0926</div>
+    <div class="card-sub">写下属于你的四个数字</div>
     <input id="pwdInput" type="password" inputmode="numeric" placeholder="· · · ·" maxlength="4" autocomplete="off">
     <button class="btn" id="pwdGo">打开 🎁</button>
     <div class="tip" id="pwdTip"></div>
   </div>
 </div>
 
-<!-- 礼物盒弹窗 -->
 <div class="mask" id="giftMask">
   <div class="card" id="giftCard">
     <button class="close-x" id="giftClose">×</button>
@@ -258,7 +297,6 @@
   </div>
 </div>
 
-<!-- 朋友内容 -->
 <div class="user-mask" id="userMask">
   <div class="user-card">
     <button class="close-x" id="userClose">×</button>
@@ -269,16 +307,14 @@
   </div>
 </div>
 
-<!-- 雪里古诗彩蛋 -->
 <div class="love-mask" id="loveMask">
   <div class="love-card">
     <div class="love-poem" id="lovePoem"></div>
-    <div class="love-note">—— 这片雪，是停着的。</div>
+    <div class="love-note">—— 写给未来的你</div>
     <button class="user-btn" id="loveClose">收下</button>
   </div>
 </div>
 
-<!-- 隐藏树爱心弹窗 -->
 <div class="mask" id="secretMask">
   <div class="card" id="secretCard">
     <button class="close-x" id="secretClose">×</button>
@@ -288,7 +324,6 @@
   </div>
 </div>
 
-<!-- 回到第一棵树按钮 -->
 <button id="backBtn" style="
   display: none;
   position: fixed;
@@ -309,15 +344,14 @@
   cursor: pointer;
 ">回到原来的树</button>
 
+<button id="hintBtn">✨</button>
+
 <div id="hearts"></div>
 
 <script>
 (function () {
   'use strict';
 
-  /* =========================================================
-     ★★★ 内容区 ★★★
-     ========================================================= */
   const CONFIG = {
     myBirthday: '0329',
 
@@ -330,7 +364,9 @@
           '风雪皆过客，惟君是故知。',
           '我的挚友，岁岁平安。'
         ],
-        photos: [{ src: 'images/xiaoyu.jpg', caption: '小宇' }]
+        photos: [
+          { src: 'images/xiaoyu.jpg', caption: '小宇', secret: '该刷题了，但今天先祝你快乐。' }
+        ]
       },
       {
         password: '1209',
@@ -341,7 +377,9 @@
           '也写未尽之幻想。',
           '世人皆知我笔若风澜，唯你才是真正的诗神。'
         ],
-        photos: [{ src: 'images/tianle.jpg', caption: '天乐' }]
+        photos: [
+          { src: 'images/tianle.jpg', caption: '天乐', secret: '诗神，今天不写诗，只收祝福。' }
+        ]
       },
       {
         password: '0202',
@@ -352,8 +390,8 @@
           '愿金榜题名，前程似锦，未来可期。'
         ],
         photos: [
-          { src: 'images/cuicui.jpg', caption: '崔小姐' },
-          { src: 'images/cuicui2.jpg', caption: '崔小姐' }
+          { src: 'images/cuicui.jpg', caption: '崔小姐', secret: '金榜题名，一定。' },
+          { src: 'images/cuicui2.jpg', caption: '崔小姐', secret: '金榜题名，一定。' }
         ]
       },
       {
@@ -364,7 +402,9 @@
           '虽然叫一声张姐，但真有事从来不含糊。',
           '愿往后的日子有钱有闲，玩的都尽兴，岁岁常欢喜。'
         ],
-        photos: [{ src: 'images/zhangjie.jpg', caption: '张姐' }]
+        photos: [
+          { src: 'images/zhangjie.jpg', caption: '张姐', secret: '张姐，下次还一起玩。' }
+        ]
       },
       {
         password: '0211',
@@ -374,7 +414,9 @@
           '知道你今年辛苦了，稳住，我们等你。',
           '祝你复读顺遂，明年去到想去的地方。'
         ],
-        photos: [{ src: 'images/yongcun.jpg', caption: '永存' }]
+        photos: [
+          { src: 'images/yongcun.jpg', caption: '永存', secret: '等你上岸，我们再好好聚。' }
+        ]
       },
       {
         password: '0530',
@@ -385,8 +427,8 @@
           '愿你四时安好，来日皆如心意。'
         ],
         photos: [
-          { src: 'images/jiejie.jpg', caption: '姐姐' },
-          { src: 'images/jiejie2.jpg', caption: '姐姐' }
+          { src: 'images/jiejie.jpg', caption: '姐姐', secret: '松枝挡住了侧影，没挡住你眼里的光。' },
+          { src: 'images/jiejie2.jpg', caption: '姐姐', secret: '这片叶子你拿着好看，明年也祝你顺心。' }
         ]
       }
     ],
@@ -397,12 +439,15 @@
       { msg: '新的一年，万事胜意。' },
       { msg: '愿你被这个世界温柔以待。' }
     ],
-    giftOrder: [1, 3, 1, 4],          // 1314
+    giftOrder: [1, 3, 1, 4],
     giftSecret: '红豆生南国，\n春来发几枝。\n愿君多采撷，\n此物最相思。',
 
-    lovePoem: ['山有木兮木有枝，', '心悦君兮君不知。'],
+    futureWords: [
+      '写给未来的你：',
+      '我还没遇见你，但已经在认真生活，',
+      '等哪天你出现，我把最好的都留给你。'
+    ],
 
-    // 第二棵树：感谢 + 给未来正缘
     secretHearts: [
       '谢谢你们，出现在我的生命里。\n让这一天不再只是日历上的数字。',
       '谢谢你们，在我沉默的时候没有追问，\n在我回头的时候，都还在。',
@@ -410,9 +455,14 @@
       '写给还没出现的你：\n我还没见过你，但已经把往后的冬天想好了。',
       '山有木兮木有枝，心悦君兮君不知。\n等你来的时候，我就把后半句补完。',
       '愿我如星君如月，夜夜流光相皎洁。\n等你走进我的冬天，\n我就把今晚的雪，再下一遍给你看。'
+    ],
+
+    hints: [
+      '树上的爱心雪花，可以摘下来。',
+      '树底四个礼物盒，顺序有点讲究。',
+      '星星似乎有话想对你说。'
     ]
   };
-  /* ========================================================= */
 
   const cvs = document.getElementById('scene');
   const ctx = cvs.getContext('2d');
@@ -436,20 +486,20 @@
   let bgCanvas = null;
   let tree = null;
   let snow = [];
-  let floatSnows = [];       // 第一棵树：可点的爱心雪花
-  let secretSnow = null;     // 混在普通雪里的彩蛋雪
+  let floatSnows = [];
   let gifts = [];
-  let snowPile = null;
+  let secretHearts = [];
 
-  let secretHearts = [];     // 第二棵树：可点的爱心
-
-  let phase = 1;             // 1 = 主树，2 = 隐藏树
+  let phase = 1;
   let transitioning = false;
   let currentUser = null;
   let dimTarget = 0;
   let dimValue = 0;
 
-  /* ---------------- 尺寸 / 构建 ---------------- */
+  // 连点树 20 下彩蛋
+  let treeTapCount = 0;
+  let treeTapLast = 0;
+  let treeSecretShown = false;
 
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -472,17 +522,13 @@
 
     if (phase === 1) {
       buildFloatSnows();
-      buildSecretSnow();
       buildGifts();
-      buildSnowPile();
       secretHearts = [];
       document.getElementById('backBtn').style.display = 'none';
     } else {
       buildSecretHearts();
       floatSnows = [];
-      secretSnow = null;
       gifts = [];
-      snowPile = null;
       document.getElementById('backBtn').style.display = 'block';
     }
   }
@@ -574,22 +620,6 @@
     }
   }
 
-  function buildSecretSnow() {
-    secretSnow = {
-      x: rand(W * 0.15, W * 0.85),
-      y: rand(-H * 0.3, H * 0.4),
-      r: rand(1.4, 2.2),
-      vy: rand(16, 30),
-      vx: rand(-8, 8),
-      phase: Math.random() * TAU,
-      amp: rand(8, 22),
-      alpha: rand(0.5, 0.8),
-      taps: 0,
-      lastTap: 0,
-      found: false
-    };
-  }
-
   function buildGifts() {
     const { cx, cy, height, maxR } = tree;
     const baseY = Math.min(cy + height * 0.56, H - 54);
@@ -626,17 +656,6 @@
     }
   }
 
-  function buildSnowPile() {
-    const { cx, cy, height, maxR } = tree;
-    snowPile = {
-      x: clamp(cx - maxR * 0.68, 40, W - 40),
-      y: Math.min(cy + height * 0.57, H - 46),
-      r: 21,
-      shake: 0
-    };
-  }
-
-  /* ---- 第二棵树：6 颗暖色爱心，环绕树身飘落 ---- */
   function buildSecretHearts() {
     secretHearts = [];
     const { cx, cy, height, maxR } = tree;
@@ -658,8 +677,6 @@
     }
   }
 
-  /* ---------------- 绘制 ---------------- */
-
   function drawSnow(dt, time) {
     for (let i = 0; i < snow.length; i++) {
       const f = snow[i];
@@ -673,22 +690,6 @@
       ctx.fillStyle = f.warm ? 'rgba(255,232,245,' + f.alpha + ')' : 'rgba(255,255,255,' + f.alpha + ')';
       ctx.fill();
     }
-  }
-
-  function drawSecretSnow(dt, time) {
-    if (phase !== 1 || !secretSnow || secretSnow.found) return;
-    const s = secretSnow;
-    s.y += s.vy * dt;
-    s.x += (s.vx + Math.sin(time * 0.9 + s.phase) * s.amp) * dt;
-
-    if (s.y > H + 8) { s.y = -8; s.x = rand(W * 0.15, W * 0.85); }
-    if (s.x < -12) s.x = W + 12;
-    if (s.x > W + 12) s.x = -12;
-
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, TAU);
-    ctx.fillStyle = 'rgba(255,250,240,' + s.alpha + ')';
-    ctx.fill();
   }
 
   function heartPath(x, y, s) {
@@ -901,32 +902,6 @@
     }
   }
 
-  function drawSnowPile(time, dt) {
-    if (phase !== 1 || !snowPile) return;
-    const p = snowPile;
-    const sh = p.shake > 0 ? Math.sin(p.shake * 36) * 2 : 0;
-    const x = p.x + sh;
-    const y = p.y;
-
-    ctx.save();
-    ctx.globalAlpha = 1 - dimValue * 0.55;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, p.r * 1.7);
-    g.addColorStop(0, 'rgba(225,238,255,.38)');
-    g.addColorStop(1, 'rgba(190,215,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(x, y, p.r * 1.5, p.r * 0.62, 0, 0, TAU);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(225,238,255,.42)';
-    ctx.beginPath();
-    ctx.ellipse(x, y, p.r * 0.9, p.r * 0.38, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-
-    if (dt) p.shake = Math.max(0, p.shake - dt * 2.6);
-  }
-
   function starPath(x, y, spikes, outer, inner) {
     ctx.beginPath();
     for (let i = 0; i < spikes * 2; i++) {
@@ -971,7 +946,18 @@
     return (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) <= R * R;
   }
 
-  /* ---------------- 主循环 ---------------- */
+  /* 树身判定：点在这个范围内算点树 */
+  function treeBodyHit(x, y) {
+    if (!tree) return false;
+    const dx = x - tree.cx;
+    const dy = y - tree.cy;
+    const halfH = tree.height * 0.52;
+    const maxHalfW = tree.maxR * 0.95;
+    if (Math.abs(dy) > halfH) return false;
+    const t = (dy + halfH) / (halfH * 2);
+    const w = maxHalfW * Math.pow(Math.max(0.1, t), 0.85);
+    return Math.abs(dx) <= w;
+  }
 
   let lastTime = 0, startTime = 0;
 
@@ -991,9 +977,7 @@
     }
 
     drawSnow(dt, time);
-    drawSecretSnow(dt, time);
     drawGroundGlow();
-    drawSnowPile(time, dt);
     drawGifts(time, dt);
     drawTree(time);
     drawFloatSnows(dt, time);
@@ -1009,10 +993,6 @@
 
     requestAnimationFrame(loop);
   }
-
-  /* =========================================================
-     交互
-     ========================================================= */
 
   const bubblesBox = document.getElementById('bubbles');
   const bubbleList = [];
@@ -1039,6 +1019,7 @@
   const secretText = document.getElementById('secretText');
 
   const backBtn = document.getElementById('backBtn');
+  const hintBtn = document.getElementById('hintBtn');
 
   function updateStarHintPos() {
     if (!tree) return;
@@ -1087,7 +1068,6 @@
     }, duration);
   }
 
-  /* ---- 点击判定 ---- */
   function giftHit(x, y) {
     if (phase !== 1 || !gifts.length) return null;
     for (let i = 0; i < gifts.length; i++) {
@@ -1096,12 +1076,6 @@
       if (dx * dx + dy * dy <= 48 * 48) return g;
     }
     return null;
-  }
-
-  function snowPileHit(x, y) {
-    if (phase !== 1 || !snowPile) return false;
-    const dx = x - snowPile.x, dy = y - snowPile.y;
-    return dx * dx + dy * dy <= 42 * 42;
   }
 
   function floatSnowHit(x, y) {
@@ -1115,12 +1089,6 @@
     return null;
   }
 
-  function secretSnowHit(x, y) {
-    if (phase !== 1 || !secretSnow || secretSnow.found) return false;
-    const dx = x - secretSnow.x, dy = y - secretSnow.y;
-    return dx * dx + dy * dy <= 24 * 24;
-  }
-
   function secretHeartHit(x, y) {
     if (phase !== 2) return null;
     for (let i = 0; i < secretHearts.length; i++) {
@@ -1132,7 +1100,6 @@
     return null;
   }
 
-  /* ---- 礼物盒：单击打开普通寄语；按 1-3-1-4 顺序记录 ---- */
   let giftTapLog = [];
   let giftSecretShown = false;
 
@@ -1141,7 +1108,6 @@
     openGiftCard(CONFIG.giftBoxes[g.index - 1].msg, '🎁 一份小礼物');
     g.opened = true;
 
-    // 记录点击顺序（允许重复点同一个盒子）
     if (!giftSecretShown) {
       giftTapLog.push(g.index);
       if (giftTapLog.length > 4) giftTapLog.shift();
@@ -1159,7 +1125,6 @@
     }
   }
 
-  /* ---- 弹窗文字逐字出现 ---- */
   let giftTypingToken = 0;
 
   async function openGiftCard(text, title) {
@@ -1195,7 +1160,6 @@
   document.getElementById('giftOk').addEventListener('click', closeGift);
   giftMask.addEventListener('click', function (e) { if (e.target === giftMask) closeGift(); });
 
-  /* ---- 画布点击总入口 ---- */
   cvs.addEventListener('pointerdown', function (e) {
     if (transitioning) return;
     if (pwdMask.classList.contains('show')) return;
@@ -1206,7 +1170,6 @@
 
     const x = e.clientX, y = e.clientY;
 
-    // 第二棵树：爱心
     if (phase === 2) {
       const h = secretHeartHit(x, y);
       if (h) {
@@ -1217,38 +1180,12 @@
       }
     }
 
-    // 第一棵树：隐藏雪
-    if (secretSnowHit(x, y)) {
-      const now = performance.now();
-      if (now - secretSnow.lastTap < 1800) {
-        secretSnow.taps += 1;
-      } else {
-        secretSnow.taps = 1;
-      }
-      secretSnow.lastTap = now;
-
-      if (secretSnow.taps >= 3) {
-        secretSnow.found = true;
-        openLove();
-        return;
-      }
-    }
-
-    // 第一棵树：礼物盒
     const g = giftHit(x, y);
     if (g) {
       handleGiftTap(g);
       return;
     }
 
-    // 第一棵树：雪堆
-    if (snowPileHit(x, y)) {
-      snowPile.shake = 1;
-      showBubble(snowPile.x, snowPile.y - 26, '你踩到我的影子了。');
-      return;
-    }
-
-    // 第一棵树：爱心雪花
     const h = floatSnowHit(x, y);
     if (h) {
       burst(h.x, h.y, '#ffd93d');
@@ -1256,15 +1193,36 @@
       return;
     }
 
-    // 星星（两棵树都有）
     if (starHit(x, y)) {
       hideStarHint();
       if (phase === 1) {
-        showBubble(x, y - 10, pick(['这棵树，是为你亮的。', '星星今天心情不错。', '树上的雪花，可以点一点。']));
+        showBubble(x, y - 10, pick(['这棵树，是为你亮的。', '星星今天心情不错。']));
       } else {
         showBubble(x, y - 10, pick(['这棵树，是留给未来的。', '谢谢你走到这里。', '雪还在下，慢慢看。']));
       }
       return;
+    }
+
+    // 连点树身 20 下 → 写给未来的你
+    if (phase === 1 && !treeSecretShown && treeBodyHit(x, y)) {
+      const now = performance.now();
+      if (now - treeTapLast < 900) {
+        treeTapCount += 1;
+      } else {
+        treeTapCount = 1;
+      }
+      treeTapLast = now;
+
+      if (treeTapCount >= 20) {
+        treeSecretShown = true;
+        treeTapCount = 0;
+        openLove();
+        return;
+      }
+      // 点树时也给个轻微气泡，但不要每次太多
+      if (treeTapCount % 5 === 0) {
+        showBubble(x, y - 16, pick(['嗯？', '树轻轻晃了一下。', '再点点看…']));
+      }
     }
 
     hideStarHint();
@@ -1291,7 +1249,6 @@
     }
   }
 
-  /* ---- 生日输入：6 位朋友 + 隐藏密码进入第二棵树 ---- */
   function openPwd() {
     pwdInput.value = '';
     pwdTip.textContent = '';
@@ -1330,7 +1287,6 @@
   pwdInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryPwd(); });
   pwdInput.addEventListener('input', function () { pwdTip.classList.remove('err'); pwdTip.textContent = ''; });
 
-  /* ---- 朋友卡片 ---- */
   let typingToken = 0;
 
   function showUser(user) {
@@ -1371,6 +1327,7 @@
     if (!photos || !photos.length) return;
     ucPhotos.className = photos.length === 1 ? 'single' : '';
     ucPhotos.innerHTML = '';
+
     photos.forEach(function (p, i) {
       const box = document.createElement('div');
       box.className = 'photo-box';
@@ -1381,10 +1338,28 @@
       img.alt = p.caption || '';
       img.loading = 'lazy';
       img.onerror = function () {
-        box.textContent = p.caption || '照片';
-        box.style.background = 'linear-gradient(135deg,#3a2a4a,#1a1224)';
+        img.style.display = 'none';
       };
       box.appendChild(img);
+
+      const secret = document.createElement('div');
+      secret.className = 'photo-secret';
+      secret.textContent = p.secret || '';
+      box.appendChild(secret);
+
+      box.addEventListener('click', function () {
+        if (box.classList.contains('revealed')) {
+          box.classList.remove('revealed', 'dissolving');
+          return;
+        }
+        box.classList.add('dissolving');
+        const rect = box.getBoundingClientRect();
+        burst(rect.left + rect.width / 2, rect.top + rect.height / 2, '#ffe6b0');
+        setTimeout(function () {
+          box.classList.add('revealed');
+        }, 240);
+      });
+
       ucPhotos.appendChild(box);
     });
   }
@@ -1398,7 +1373,6 @@
     userMask.classList.remove('show');
   });
 
-  /* ---- 雪里古诗彩蛋 ---- */
   async function openLove() {
     dimTarget = 1;
     spawnHearts();
@@ -1406,15 +1380,16 @@
     loveMask.classList.add('show');
     await sleep(800);
 
-    for (let li = 0; li < CONFIG.lovePoem.length; li++) {
+    for (let li = 0; li < CONFIG.futureWords.length; li++) {
       const p = document.createElement('div');
       p.style.minHeight = '1em';
       lovePoem.appendChild(p);
-      for (const ch of CONFIG.lovePoem[li]) {
+      const line = CONFIG.futureWords[li];
+      for (const ch of line) {
         p.textContent += ch;
-        await sleep(140);
+        await sleep(85);
       }
-      await sleep(300);
+      await sleep(260);
     }
   }
 
@@ -1423,7 +1398,6 @@
     dimTarget = 0;
   });
 
-  /* ---- 第二棵树爱心弹窗 ---- */
   let secretTypingToken = 0;
 
   async function openSecretCard(text) {
@@ -1458,7 +1432,6 @@
   document.getElementById('secretOk').addEventListener('click', closeSecret);
   secretMask.addEventListener('click', function (e) { if (e.target === secretMask) closeSecret(); });
 
-  /* ---- 切换到第二棵树 ---- */
   function goPhase2() {
     if (transitioning) return;
     transitioning = true;
@@ -1485,7 +1458,6 @@
     }, 850);
   }
 
-  /* ---- 回到第一棵树 ---- */
   backBtn.addEventListener('click', function () {
     if (transitioning) return;
     transitioning = true;
@@ -1510,7 +1482,14 @@
     }, 700);
   });
 
-  /* ---- 飘心 ---- */
+  let hintIndex = 0;
+  hintBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    const text = CONFIG.hints[hintIndex % CONFIG.hints.length];
+    hintIndex++;
+    showToast(text, 3600);
+  });
+
   function spawnHearts() {
     const colors = ['#ff6b81', '#ffd93d', '#ffffff', '#ff9f43', '#ff8ad4'];
     for (let i = 0; i < 22; i++) {
